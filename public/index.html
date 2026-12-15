@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Chat temps réel</title>
+  </head>
+  <body>
+    <h1>Chat</h1>
+    <ul id="messages"></ul>
+    <form id="form">
+      <input id="author" placeholder="Nom" required />
+      <input id="text" placeholder="Message" required />
+      <button>Envoyer</button>
+    </form>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="client.js"></script>
+  </body>
+</html>

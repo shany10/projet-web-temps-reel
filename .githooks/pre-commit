@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# Hook pre-commit : bloque le commit si une règle de AGENTS.md est violée.
+# Contourner ce hook (--no-verify) est lui-même interdit.
+
+set -u
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+ERRORS=0
+
+# Associe le message d'erreur à la règle correspondante de AGENTS.md
+rule_for() {
+  case "$1" in
+    *"Fichier secret"*)   echo "Sécurité|Ne jamais committer de secrets, de .env ni de data/db.json" ;;
+    *"Dossier data/"*)    echo "Sécurité|Ne jamais committer de secrets, de .env ni de data/db.json" ;;
+    *"node_modules"*)     echo "Pratiques|Ne pas committer node_modules, dist, data" ;;
+    *"dist/"*)            echo "Pratiques|Ne pas committer node_modules, dist, data" ;;
+    *"JavaScript"*)       echo "Technique|Ne pas écrire de JavaScript : back et front sont en TypeScript" ;;
+    *"Clé privée"*)       echo "Sécurité|Ne jamais committer de secrets" ;;
+    *"polling"*)          echo "Temps réel|Ne jamais utiliser de polling ni de long polling" ;;
+    *"console.log"*)      echo "Pratiques|Ne pas laisser de console.log de debug ni de code mort" ;;
+    *"'any'"*)            echo "Technique|Pas de any sans justification" ;;
+    *"test désactivé"*)   echo "Pratiques|Ne pas supprimer ou désactiver un test pour le faire passer" ;;
+    *"innerHTML"*)        echo "Sécurité|Ne pas afficher de contenu utilisateur sans l'échapper (XSS)" ;;
+    *"upload HTTP"*)      echo "Temps réel|Ne pas envoyer d'image par upload HTTP : elle passe par WebSocket" ;;
+    *"SSE interdit"*)     echo "Temps réel|Ne pas faire passer par SSE : salons, offres, modération (WebSocket)" ;;
+    *"WebSocket interdit"*) echo "Temps réel|Ne pas faire passer par WebSocket : actualités, notifications, tableau de bord (SSE)" ;;
+    *"mot de passe"*|*"secret"*) echo "Sécurité|Ne pas exposer de mot de passe en clair / pas de secrets en dur" ;;
+    *) echo "Général|Voir AGENTS.md" ;;
+  esac
+}
+
+fail() {
+  local rule section text
+  rule=$(rule_for "$1")
+  section=${rule%%|*}
+  text=${rule#*|}
+  echo "  ✗ $1"
+  echo "      ↳ AGENTS.md > Interdits > $section : « $text »"
+  ERRORS=$((ERRORS + 1))
+}
+
+STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
+[ -z "$STAGED" ] && exit 0
+
+echo "→ Vérification des interdits (AGENTS.md)..."
+
+# Lignes ajoutées d'un fichier indexé
+added_lines() {
+  git diff --cached -U0 -- "$1" | grep '^+' | grep -v '^+++' || true
+}
+
+# --- Fichiers interdits -------------------------------------------------
+while IFS= read -r f; do
+  case "$f" in
+    .env|.env.*)
+      [ "$f" != ".env.example" ] && fail "Fichier secret interdit : $f (seul .env.example est versionné)" ;;
+    data/*) fail "Dossier data/ interdit : $f" ;;
+    node_modules/*|*/node_modules/*) fail "node_modules interdit : $f" ;;
+    dist/*) fail "dist/ interdit : $f" ;;
+    src/*.js|src/*/*.js|src/*/*/*.js) fail "JavaScript interdit dans src/ : $f (TypeScript uniquement)" ;;
+    *.pem|*.key) fail "Clé privée interdite : $f" ;;
+  esac
+done <<< "$STAGED"
+
+# --- Contenu des fichiers ----------------------------------------------
+while IFS= read -r f; do
+  case "$f" in
+    src/*.ts|public/*.ts|public/*.html|tests/*.ts|public/*.js) ;;
+    *) continue ;;
+  esac
+  [ -f "$f" ] || continue
+
+  ADDED=$(added_lines "$f")
+  FULL=$(git show ":$f" 2>/dev/null || true)
+
+  # Polling
+  if echo "$FULL" | grep -q 'setInterval' && echo "$FULL" | grep -Eq 'fetch\(|XMLHttpRequest|axios'; then
+    fail "$f : setInterval + requête HTTP = polling interdit"
+  fi
+  if echo "$ADDED" | grep -Eiq 'long.?poll|polling'; then
+    fail "$f : polling / long polling interdit"
+  fi
+
+  # console.log de debug (src et public)
+  case "$f" in
+    src/server.ts|tests/*) ;;
+    src/*|public/*)
+      echo "$ADDED" | grep -q 'console\.log' && fail "$f : console.log de debug interdit" ;;
+  esac
+
+  # any sans justification
+  case "$f" in
+    *.ts)
+      if echo "$ADDED" | grep -Eq '(:|as|<)\s*any\b' && ! echo "$ADDED" | grep -Eq 'any.*(//|/\*)'; then
+        fail "$f : 'any' sans justification (ajoutez un commentaire)"
+      fi ;;
+  esac
+
+  # Tests désactivés
+  case "$f" in
+    tests/*)
+      echo "$ADDED" | grep -Eq '\.(skip|only|todo)\(|\bxit\(|\bxdescribe\(' \
+        && fail "$f : test désactivé ou isolé (skip/only/todo) interdit" ;;
+  esac
+
+  # XSS : injection HTML non échappée
+  case "$f" in
+    public/*|src/*)
+      echo "$ADDED" | grep -Eq 'innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML' \
+        && fail "$f : innerHTML/document.write interdit (XSS), utilisez textContent" ;;
+  esac
+
+  # Upload HTTP d'image
+  echo "$ADDED" | grep -Eq "multer|formidable|busboy|express-fileupload|multipart/form-data" \
+    && fail "$f : upload HTTP interdit, l'image passe par WebSocket"
+
+  # SSE / WebSocket mal répartis
+  case "$f" in
+    *[Ss]alon*|*[Ss]ocket*|*[Oo]ffre*|*[Bb]id*|*[Mm]oderation*)
+      echo "$ADDED" | grep -Eq 'text/event-stream|EventSource' \
+        && fail "$f : SSE interdit pour salons/offres/modération (WebSocket)" ;;
+    *[Aa]ctualite*|*[Nn]otification*|*[Dd]ashboard*|*[Tt]ableau*|*[Ss]se*)
+      echo "$ADDED" | grep -Eq "io\(|new WebSocket|socket\.emit" \
+        && fail "$f : WebSocket interdit pour actualités/notifications/tableau de bord (SSE)" ;;
+  esac
+
+  # Secrets codés en dur
+  echo "$ADDED" | grep -Eiq "(secret|password|passwd|api_?key|token)[\"']?\s*[:=]\s*[\"'][^\"']{6,}[\"']" \
+    && fail "$f : secret ou mot de passe en clair (utilisez .env, hachez les mots de passe)"
+done <<< "$STAGED"
+
+# --- Fixtures : mots de passe en clair --------------------------------
+while IFS= read -r f; do
+  case "$f" in
+    *fixture*|*seed*)
+      if echo "$(added_lines "$f")" | grep -Eiq '"password"\s*:\s*"[^"$]'; then
+        fail "$f : mot de passe en clair dans les fixtures (stockez un hash)"
+      fi ;;
+  esac
+done <<< "$STAGED"
+
+if [ "$ERRORS" -gt 0 ]; then
+  echo ""
+  echo "Commit bloqué : $ERRORS interdit(s) détecté(s). Voir AGENTS.md."
+  exit 1
+fi
+
+# --- Vérifications techniques -----------------------------------------
+if [ -f package.json ] && [ -d node_modules ]; then
+  echo "→ npx tsc --noEmit"
+  npx --no-install tsc --noEmit || { echo "Commit bloqué : erreurs TypeScript."; exit 1; }
+
+  echo "→ npm test"
+  npm test --silent || { echo "Commit bloqué : tests en échec."; exit 1; }
+else
+  echo "node_modules absent : lancez 'npm install' pour activer tsc et les tests."
+  exit 1
+fi
+
+echo "✓ Pre-commit OK"
+exit 0
