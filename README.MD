@@ -57,6 +57,31 @@ L'application est disponible sur http://localhost:3000. Le dossier `./data` est 
 ## Configuration
 
 - `PORT` : port d'écoute (défaut `3000`)
+- `COOKIE_SECURE` : `true` derrière HTTPS pour n'envoyer le cookie de session qu'en HTTPS ; absent ou `false` pour le développement local HTTP.
+
+## Authentification HTTP
+
+- `POST /api/auth/register` : JSON `{ "email", "displayName", "password" }`. Mot de passe de 12 à 128 caractères. Le rôle créé est toujours `user`.
+- `POST /api/auth/login` : JSON `{ "email", "password" }`. Retourne l'utilisateur public et pose un cookie `wtr_session` HttpOnly, SameSite Strict, valable huit heures.
+- `GET /api/auth/me` : utilisateur connecté, ou réponse 401.
+- `POST /api/auth/logout` : révoque la session et efface le cookie.
+
+Les mots de passe sont hachés avec scrypt et un sel aléatoire. Le hash n'est jamais inclus dans les réponses d'authentification.
+Les sessions sont conservées en mémoire côté serveur : un redémarrage déconnecte tous les utilisateurs. Ce stockage convient à une seule instance.
+Les inscriptions et connexions sont limitées chacune à dix tentatives par adresse IP sur quinze minutes. Derrière un proxy, l'adresse visible reste celle du proxy tant qu'une configuration de confiance explicite n'est pas ajoutée.
+Le middleware `requireRoles(auth, "admin")` protège les futures routes admin ; `requireRoles(auth)` exige uniquement une connexion. Il lit le rôle actuel en base.
+Les comptes admin seront fournis par les fixtures ; aucune route publique ne permet de choisir ce rôle.
+
+Exemple local (cookies conservés dans un fichier temporaire) :
+
+```bash
+curl -H 'Content-Type: application/json' -d '{"email":"user@example.com","displayName":"User","password":"un-mot-de-passe-solide"}' http://localhost:3000/api/auth/register
+curl -c /tmp/wtr-cookies -H 'Content-Type: application/json' -d '{"email":"user@example.com","password":"un-mot-de-passe-solide"}' http://localhost:3000/api/auth/login
+curl -b /tmp/wtr-cookies http://localhost:3000/api/auth/me
+curl -b /tmp/wtr-cookies -X POST http://localhost:3000/api/auth/logout
+```
+
+L'interface de connexion et la protection du chat HTTP/Socket.IO restent à intégrer avec les prochaines tâches. Le chat du prototype demeure accessible sans session à ce stade.
 
 ## Modèles partagés
 
