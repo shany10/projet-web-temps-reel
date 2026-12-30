@@ -57,3 +57,24 @@ L'application est disponible sur http://localhost:3000. Le dossier `./data` est 
 ## Configuration
 
 - `PORT` : port d'écoute (défaut `3000`)
+
+## Modèles partagés
+
+Les types sont définis dans `src/db/models.ts` et réexportés depuis `src/db/db.ts`.
+La base contient les collections `users`, `lots`, `bids`, `messages` et `news`.
+
+- `User` : email, nom affiché, hash du mot de passe (`passwordHash`), rôle `user` ou `admin`.
+- `Lot` : titre, description, prix de départ et courant, durée en secondes, créateur, statut `pending`, `active` ou `closed`, dates de début et de fin, meilleur enchérisseur et gagnant.
+- `Bid` : lot, utilisateur, montant et date de l'offre.
+- `Message` : lot servant de salon, identifiant de l'auteur authentifié, texte et date.
+- `NewsItem` : titre, contenu, auteur et éventuel lot associé.
+
+Les identifiants sont numériques, les montants sont des entiers en centimes et les dates des chaînes ISO 8601 UTC.
+Les dates de début/fin et les enchérisseurs d'un lot valent `null` tant qu'ils ne sont pas connus.
+Les références portent les noms `lotId`, `userId`, `authorUserId`, `createdByUserId`, `highestBidderUserId` et `winnerUserId`.
+Le serveur devra valider les références, les montants, les transitions de statut et les droits : ces types ne constituent pas une validation à l'exécution.
+
+Le chat global actuel utilise temporairement `LegacyMessage` (auteur en texte libre).
+Les anciens messages sont conservés sans leur inventer un utilisateur ou un lot ; les nouvelles collections manquantes sont initialisées au chargement.
+Le passage du chat au modèle `Message` reste à faire avec l'authentification et les salons.
+Le hash des mots de passe doit rester côté serveur et être exclu des réponses publiques.

@@ -1,23 +1,23 @@
-import { JSONFilePreset } from "lowdb/node";
+import { JSONFile } from "lowdb/node";
 import { Memory } from "lowdb";
 import { Low } from "lowdb";
+import type { Data } from "./models.js";
 
-export interface Message {
-  id: number;
-  author: string;
-  text: string;
-  createdAt: string;
+export type { Data, User, UserRole, Lot, LotStatus, Bid, Message, LegacyMessage, NewsItem } from "./models.js";
+
+function createDefaultData(): Data {
+  return { users: [], lots: [], bids: [], messages: [], news: [] };
 }
-
-export interface Data {
-  messages: Message[];
-}
-
-const defaultData: Data = { messages: [] };
 
 export async function createDb(file?: string): Promise<Low<Data>> {
-  if (file) return JSONFilePreset<Data>(file, defaultData);
-  const db = new Low<Data>(new Memory<Data>(), structuredClone(defaultData));
+  if (file) {
+    const db = new Low<Data>(new JSONFile<Data>(file), createDefaultData());
+    await db.read();
+    // Les bases du prototype ne contiennent que la collection messages.
+    db.data = { ...createDefaultData(), ...db.data };
+    return db;
+  }
+  const db = new Low<Data>(new Memory<Data>(), createDefaultData());
   await db.read();
   return db;
 }
