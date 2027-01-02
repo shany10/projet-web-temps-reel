@@ -11,7 +11,7 @@ const credentials = { email: "user@example.com", displayName: "User", password: 
 async function setup() {
   const db = await createDb();
   const auth = new AuthService(db);
-  const app = createApp(new MessageService(db), undefined, auth);
+  const app = createApp(new MessageService(db), auth);
   app.get("/admin-test", requireRoles(auth, "admin"), (_req, res) => res.sendStatus(204));
   return { db, auth, app, agent: request.agent(app) };
 }

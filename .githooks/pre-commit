@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# Hook pre-commit : bloque le commit si une règle de AGENTS.md est violée.
-# Contourner ce hook (--no-verify) est lui-même interdit.
 
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
 ERRORS=0
 
-# Associe le message d'erreur à la règle correspondante de AGENTS.md
 rule_for() {
   case "$1" in
     *"Fichier secret"*)   echo "Sécurité|Ne jamais committer de secrets, de .env ni de data/db.json" ;;
@@ -44,12 +41,10 @@ STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
 
 echo "→ Vérification des interdits (AGENTS.md)..."
 
-# Lignes ajoutées d'un fichier indexé
 added_lines() {
   git diff --cached -U0 -- "$1" | grep '^+' | grep -v '^+++' || true
 }
 
-# --- Fichiers interdits -------------------------------------------------
 while IFS= read -r f; do
   case "$f" in
     .env|.env.*)
@@ -62,7 +57,6 @@ while IFS= read -r f; do
   esac
 done <<< "$STAGED"
 
-# --- Contenu des fichiers ----------------------------------------------
 while IFS= read -r f; do
   case "$f" in
     src/*.ts|public/*.ts|public/*.html|tests/*.ts|public/*.js) ;;
@@ -73,7 +67,6 @@ while IFS= read -r f; do
   ADDED=$(added_lines "$f")
   FULL=$(git show ":$f" 2>/dev/null || true)
 
-  # Polling
   if echo "$FULL" | grep -q 'setInterval' && echo "$FULL" | grep -Eq 'fetch\(|XMLHttpRequest|axios'; then
     fail "$f : setInterval + requête HTTP = polling interdit"
   fi
@@ -81,14 +74,12 @@ while IFS= read -r f; do
     fail "$f : polling / long polling interdit"
   fi
 
-  # console.log de debug (src et public)
   case "$f" in
     src/server.ts|tests/*) ;;
     src/*|public/*)
       echo "$ADDED" | grep -q 'console\.log' && fail "$f : console.log de debug interdit" ;;
   esac
 
-  # any sans justification
   case "$f" in
     *.ts)
       if echo "$ADDED" | grep -Eq '(:|as|<)\s*any\b' && ! echo "$ADDED" | grep -Eq 'any.*(//|/\*)'; then
@@ -96,25 +87,21 @@ while IFS= read -r f; do
       fi ;;
   esac
 
-  # Tests désactivés
   case "$f" in
     tests/*)
       echo "$ADDED" | grep -Eq '\.(skip|only|todo)\(|\bxit\(|\bxdescribe\(' \
         && fail "$f : test désactivé ou isolé (skip/only/todo) interdit" ;;
   esac
 
-  # XSS : injection HTML non échappée
   case "$f" in
     public/*|src/*)
       echo "$ADDED" | grep -Eq 'innerHTML|outerHTML|insertAdjacentHTML|document\.write|dangerouslySetInnerHTML' \
         && fail "$f : innerHTML/document.write interdit (XSS), utilisez textContent" ;;
   esac
 
-  # Upload HTTP d'image
   echo "$ADDED" | grep -Eq "multer|formidable|busboy|express-fileupload|multipart/form-data" \
     && fail "$f : upload HTTP interdit, l'image passe par WebSocket"
 
-  # SSE / WebSocket mal répartis
   case "$f" in
     *[Ss]alon*|*[Ss]ocket*|*[Oo]ffre*|*[Bb]id*|*[Mm]oderation*)
       echo "$ADDED" | grep -Eq 'text/event-stream|EventSource' \
@@ -124,12 +111,10 @@ while IFS= read -r f; do
         && fail "$f : WebSocket interdit pour actualités/notifications/tableau de bord (SSE)" ;;
   esac
 
-  # Secrets codés en dur
   echo "$ADDED" | grep -Eiq "(secret|password|passwd|api_?key|token)[\"']?\s*[:=]\s*[\"'][^\"']{6,}[\"']" \
     && fail "$f : secret ou mot de passe en clair (utilisez .env, hachez les mots de passe)"
 done <<< "$STAGED"
 
-# --- Fixtures : mots de passe en clair --------------------------------
 while IFS= read -r f; do
   case "$f" in
     *fixture*|*seed*)
@@ -145,7 +130,6 @@ if [ "$ERRORS" -gt 0 ]; then
   exit 1
 fi
 
-# --- Vérifications techniques -----------------------------------------
 if [ -f package.json ] && [ -d node_modules ]; then
   echo "→ npx tsc --noEmit"
   npx --no-install tsc --noEmit || { echo "Commit bloqué : erreurs TypeScript."; exit 1; }

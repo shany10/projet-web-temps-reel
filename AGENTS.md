@@ -14,6 +14,7 @@ Règles pour les agents IA et les contributeurs du projet (enchères en direct, 
 
 ### Technique
 
+- Ne pas ajouter de commentaires dans le code (`//`, `/* ... */`, JSDoc ou `<!-- ... -->`). Les explications vont dans la documentation Markdown.
 - Ne pas écrire de JavaScript : back et front sont en TypeScript (pas de `.js` dans `src/` ni de `any` sans justification).
 - Ne pas casser `docker compose up --build -d` : le projet, base comprise, doit se lancer avec cette seule commande.
 - Ne pas dépendre d'un service installé sur la machine (base, outil) hors Docker.

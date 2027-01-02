@@ -30,6 +30,7 @@ export class AuthError extends Error {
 
 export class AuthService {
   private sessions = new Map<string, { userId: number; expiresAt: number }>();
+  private sessionListeners = new Map<string, Set<() => void>>();
   private attempts = new Map<string, { count: number; expiresAt: number }>();
   private dummyHash = hashPassword(randomBytes(32).toString("hex"));
   readonly sessionDurationMs = 8 * 60 * 60 * 1000;
@@ -38,7 +39,7 @@ export class AuthService {
 
   private cleanExpired() {
     const now = Date.now();
-    for (const [token, session] of this.sessions) if (session.expiresAt <= now) this.sessions.delete(token);
+    for (const [token, session] of this.sessions) if (session.expiresAt <= now) this.logout(token);
     for (const [key, attempt] of this.attempts) if (attempt.expiresAt <= now) this.attempts.delete(key);
   }
 
@@ -61,7 +62,6 @@ export class AuthService {
     }
     const normalizedEmail = email.trim().toLowerCase();
     const passwordHash = await hashPassword(password);
-    // Vérification après le hachage pour éviter les doublons lors d'inscriptions concurrentes.
     if (this.db.data.users.some(user => user.email === normalizedEmail)) throw new AuthError("Inscription impossible avec cet email", 409);
     const user: User = {
       id: Math.max(0, ...this.db.data.users.map(user => user.id)) + 1,
@@ -92,10 +92,33 @@ export class AuthService {
     if (!token) return undefined;
     const session = this.sessions.get(token);
     const user = session && this.db.data.users.find(user => user.id === session.userId);
+    if (!user) this.logout(token);
     return user ? publicUser(user) : undefined;
   }
 
+  watchSession(token: string | undefined, onInvalid: () => void): () => void {
+    if (!token || !this.authenticate(token)) {
+      onInvalid();
+      return () => {};
+    }
+    const session = this.sessions.get(token)!;
+    const listeners = this.sessionListeners.get(token) ?? new Set<() => void>();
+    const dispose = () => {
+      clearTimeout(timer);
+      listeners.delete(invalidate);
+      if (!listeners.size) this.sessionListeners.delete(token);
+    };
+    const invalidate = () => { dispose(); onInvalid(); };
+    const timer = setTimeout(() => this.logout(token), Math.max(0, session.expiresAt - Date.now()));
+    timer.unref();
+    listeners.add(invalidate);
+    this.sessionListeners.set(token, listeners);
+    return dispose;
+  }
+
   logout(token: string | undefined) {
-    if (token) this.sessions.delete(token);
+    if (!token) return;
+    this.sessions.delete(token);
+    for (const invalidate of [...this.sessionListeners.get(token) ?? []]) invalidate();
   }
 }

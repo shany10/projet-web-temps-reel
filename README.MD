@@ -5,7 +5,7 @@ Application de chat en temps réel : Node.js, TypeScript, Express, Socket.IO et 
 ## Structure
 
 ```
-public/          Client (index.html, client.js)
+public/          Client (index.html, client.ts)
 src/
   metier/        Logique métier (messageService.ts)
   routes/        Routes Express (messageRoutes.ts)
@@ -46,18 +46,25 @@ L'application est disponible sur http://localhost:3000. Le dossier `./data` est 
 | Méthode | Route           | Description                            |
 | ------- | --------------- | -------------------------------------- |
 | GET     | `/api/messages` | Liste des messages                     |
-| POST    | `/api/messages` | Crée un message `{ "author", "text" }` |
+
+L'historique exige une session. L'envoi de messages passe exclusivement par WebSocket ; la route POST du prototype a été retirée.
 
 ## Socket.IO
 
-- Client → serveur : `message` avec `{ author, text }`
+- Client → serveur : `message` avec `{ text }`
 - Serveur → clients : `message` avec le message enregistré
 - Serveur → client : `error` en cas de message invalide
+
+Socket.IO utilise exclusivement le transport WebSocket (`transports: ["websocket"]` côté client et serveur).
+Le cookie de session HTTP authentifie la connexion ; les identifiants, auteurs et rôles envoyés par le client sont ignorés.
+Le serveur tire le nom et l'identifiant de l'auteur de l'utilisateur connecté, contrôle chaque message et ferme tous les WebSockets de la session lors de sa révocation ou de son expiration.
+Un message contient au maximum 2000 caractères. Les origines étrangères sont refusées à l'ouverture du WebSocket.
 
 ## Configuration
 
 - `PORT` : port d'écoute (défaut `3000`)
 - `COOKIE_SECURE` : `true` derrière HTTPS pour n'envoyer le cookie de session qu'en HTTPS ; absent ou `false` pour le développement local HTTP.
+- `APP_ORIGIN` : origine publique exacte (exemple : `https://encheres.example.com`) à définir derrière un proxy ; en local, l'origine WebSocket doit correspondre à l'en-tête `Host`.
 
 ## Authentification HTTP
 
@@ -81,7 +88,17 @@ curl -b /tmp/wtr-cookies http://localhost:3000/api/auth/me
 curl -b /tmp/wtr-cookies -X POST http://localhost:3000/api/auth/logout
 ```
 
-L'interface de connexion et la protection du chat HTTP/Socket.IO restent à intégrer avec les prochaines tâches. Le chat du prototype demeure accessible sans session à ce stade.
+La page d'accueil permet de s'inscrire, de se connecter et de se déconnecter. Le chat et l'historique exigent une session valide.
+Le client TypeScript est compilé dans `dist/public/client.js` par `npm run build:client`, également lancé par `npm run dev` et `npm run build`.
+Après une modification du client en développement, relancer `npm run build:client`, puis recharger la page.
+
+## Authentification des futurs flux SSE
+
+Placer `requireSseRoles(auth)` avant le handler d'un flux utilisateur, ou `requireSseRoles(auth, "admin")` pour un flux admin.
+Le middleware réutilise le cookie de session, refuse l'accès avant l'ouverture du flux (401/403) et expose l'utilisateur public dans `res.locals.user`.
+Il termine le flux à la révocation ou à l'expiration de la session et libère son abonnement quand le client ferme la connexion.
+Cette gestion utilise une échéance unique côté serveur et des événements internes, sans polling.
+Les futurs handlers SSE géreront leurs en-têtes `text/event-stream`, leurs abonnements métier et leur nettoyage sur `close`. Aucun flux d'actualités, de notifications ou de tableau de bord n'est encore créé.
 
 ## Modèles partagés
 
@@ -99,7 +116,7 @@ Les dates de début/fin et les enchérisseurs d'un lot valent `null` tant qu'ils
 Les références portent les noms `lotId`, `userId`, `authorUserId`, `createdByUserId`, `highestBidderUserId` et `winnerUserId`.
 Le serveur devra valider les références, les montants, les transitions de statut et les droits : ces types ne constituent pas une validation à l'exécution.
 
-Le chat global actuel utilise temporairement `LegacyMessage` (auteur en texte libre).
+Le chat global actuel utilise temporairement `LegacyMessage` (nom d'auteur conservé pour l'affichage, identifiant authentifié sur les nouveaux messages).
 Les anciens messages sont conservés sans leur inventer un utilisateur ou un lot ; les nouvelles collections manquantes sont initialisées au chargement.
-Le passage du chat au modèle `Message` reste à faire avec l'authentification et les salons.
+Le passage du chat au modèle `Message` lié à un lot reste à faire avec les salons.
 Le hash des mots de passe doit rester côté serveur et être exclu des réponses publiques.

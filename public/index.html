@@ -6,12 +6,31 @@
   </head>
   <body>
     <h1>Chat</h1>
+    <p id="status" role="status"></p>
+    <section id="authentication">
+      <form id="login-form">
+        <h2>Connexion</h2>
+        <label>Email <input id="login-email" type="email" autocomplete="username" required /></label>
+        <label>Mot de passe <input id="login-password" type="password" autocomplete="current-password" required /></label>
+        <button>Se connecter</button>
+      </form>
+      <form id="register-form">
+        <h2>Créer un compte utilisateur</h2>
+        <label>Nom <input id="register-name" maxlength="80" autocomplete="nickname" required /></label>
+        <label>Email <input id="register-email" type="email" autocomplete="username" required /></label>
+        <label>Mot de passe <input id="register-password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required /></label>
+        <button>S'inscrire</button>
+      </form>
+    </section>
+    <section id="chat" hidden>
+    <p id="identity"></p>
+    <button id="logout" type="button">Se déconnecter</button>
     <ul id="messages"></ul>
     <form id="form">
-      <input id="author" placeholder="Nom" required />
-      <input id="text" placeholder="Message" required />
-      <button>Envoyer</button>
+      <input id="text" placeholder="Message" maxlength="2000" required />
+      <button id="send" disabled>Envoyer</button>
     </form>
+    </section>
     <script src="/socket.io/socket.io.js"></script>
     <script src="client.js"></script>
   </body>

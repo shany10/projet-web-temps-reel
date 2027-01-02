@@ -11,7 +11,6 @@ export interface User {
 
 export type LotStatus = "pending" | "active" | "closed";
 
-/** Montants en centimes ; dates au format ISO 8601 UTC. */
 export interface Lot {
   id: number;
   title: string;
@@ -36,7 +35,6 @@ export interface Bid {
   createdAt: string;
 }
 
-/** Un lot correspond à un salon ; l'auteur provient de l'authentification. */
 export interface Message {
   id: number;
   lotId: Lot["id"];
@@ -45,10 +43,10 @@ export interface Message {
   createdAt: string;
 }
 
-/** Compatibilité temporaire avec le chat global, avant authentification. */
 export interface LegacyMessage {
   id: number;
   author: string;
+  authorUserId?: User["id"];
   text: string;
   createdAt: string;
 }

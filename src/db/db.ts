@@ -13,7 +13,6 @@ export async function createDb(file?: string): Promise<Low<Data>> {
   if (file) {
     const db = new Low<Data>(new JSONFile<Data>(file), createDefaultData());
     await db.read();
-    // Les bases du prototype ne contiennent que la collection messages.
     db.data = { ...createDefaultData(), ...db.data };
     return db;
   }

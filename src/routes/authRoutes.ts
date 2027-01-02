@@ -10,11 +10,24 @@ export function sessionToken(cookie: string | undefined): string | undefined {
 
 export function requireRoles(auth: AuthService, ...roles: UserRole[]): RequestHandler {
   return (req, res, next) => {
+    res.setHeader("Cache-Control", "no-store");
     const user = auth.authenticate(sessionToken(req.headers.cookie));
     if (!user) { res.status(401).json({ error: "Connexion requise" }); return; }
     if (roles.length && !roles.includes(user.role)) { res.status(403).json({ error: "Accès interdit" }); return; }
     res.locals.user = user;
     next();
+  };
+}
+
+export function requireSseRoles(auth: AuthService, ...roles: UserRole[]): RequestHandler {
+  const authorize = requireRoles(auth, ...roles);
+  return (req, res, next) => {
+    authorize(req, res, () => {
+      res.setHeader("Cache-Control", "no-store");
+      const dispose = auth.watchSession(sessionToken(req.headers.cookie), () => res.end());
+      res.once("close", dispose);
+      if (!res.writableEnded) next();
+    });
   };
 }
 
