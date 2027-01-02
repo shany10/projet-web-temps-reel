@@ -24,7 +24,7 @@ Chaque membre doit pouvoir expliquer son code en soutenance, ainsi que les choix
 - [x] Modèles de données : users (rôle `user` ou `admin`), lots, offres, messages, actualités
 - [x] Authentification (login, session ou JWT) et middleware de rôles `user` / `admin`
 - [x] Authentification des connexions Socket.IO et SSE (middleware SSE prêt pour les futurs flux)
-- [ ] Mise en place du serveur SSE de base, réutilisable (gestion des clients connectés)
+- [x] Mise en place du serveur SSE de base, réutilisable (gestion des clients connectés)
 - [ ] Fixtures : au moins 1 admin (commissaire-priseur), plusieurs users, quelques lots, actualités et messages
 - [ ] Commande ou script de chargement des fixtures
 - [ ] Fichier `.env` et `.env.example` (chaque variable expliquée)

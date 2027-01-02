@@ -92,13 +92,25 @@ La page d'accueil permet de s'inscrire, de se connecter et de se déconnecter. L
 Le client TypeScript est compilé dans `dist/public/client.js` par `npm run build:client`, également lancé par `npm run dev` et `npm run build`.
 Après une modification du client en développement, relancer `npm run build:client`, puis recharger la page.
 
-## Authentification des futurs flux SSE
+## Serveur SSE réutilisable
+
+`GET /api/events` ouvre un flux authentifié avec le cookie de session. Le serveur envoie immédiatement l'événement `ready`. Une session absente ou invalide reçoit une réponse 401 ; la révocation ou l'expiration termine le flux.
+
+`SseServer` dans `src/sse.ts` gère les connexions, y compris plusieurs onglets par utilisateur. `clientCount` donne leur nombre. Les connexions fermées, en erreur ou trop lentes sont retirées ; `close()` termine tous les flux.
+
+Pour partager une instance avec les services métier, créer `const sse = new SseServer()` puis la passer à `createApp(service, auth, sse)`. `sse.publish({ event: "news", data: actualite })` diffuse à tous les clients ; `sse.publish({ event: "notification", data: notification }, userId)` cible les connexions d'un utilisateur. Les données sont sérialisées en JSON. Le champ `id` optionnel identifie un événement, sans stockage ni rejeu automatique.
+
+Le navigateur peut utiliser `new EventSource("/api/events")` et `addEventListener("news", ...)`, puis lire `JSON.parse(event.data)`. Afficher les textes reçus avec `textContent`.
+
+Ce flux partagé est destiné aux actualités publiques et aux notifications ciblées. Les données du tableau de bord admin devront passer par un flux distinct protégé par le rôle `admin`.
+
+## Authentification des flux SSE
 
 Placer `requireSseRoles(auth)` avant le handler d'un flux utilisateur, ou `requireSseRoles(auth, "admin")` pour un flux admin.
 Le middleware réutilise le cookie de session, refuse l'accès avant l'ouverture du flux (401/403) et expose l'utilisateur public dans `res.locals.user`.
 Il termine le flux à la révocation ou à l'expiration de la session et libère son abonnement quand le client ferme la connexion.
 Cette gestion utilise une échéance unique côté serveur et des événements internes, sans polling.
-Les futurs handlers SSE géreront leurs en-têtes `text/event-stream`, leurs abonnements métier et leur nettoyage sur `close`. Aucun flux d'actualités, de notifications ou de tableau de bord n'est encore créé.
+Le serveur SSE gère les en-têtes `text/event-stream` et le nettoyage sur `close`. La publication métier des actualités, des notifications et du tableau de bord reste à intégrer.
 
 ## Modèles partagés
 

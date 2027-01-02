@@ -16,10 +16,6 @@ async function setup() {
   const auth = new AuthService(db);
   const service = new MessageService(db);
   const app = createApp(service, auth);
-  app.get("/test-stream", requireSseRoles(auth), (_req, res) => {
-    res.setHeader("Content-Type", "text/event-stream");
-    res.write("data: ready\n\n");
-  });
   app.get("/test-admin-stream", requireSseRoles(auth, "admin"), (_req, res) => res.sendStatus(204));
   const server = http.createServer();
   const io = createSocketServer(server, service, auth);
@@ -109,15 +105,15 @@ describe("Authentification temps réel", () => {
   it("protège les flux SSE par session et rôle, puis ferme le flux révoqué", async () => {
     const context = await setup();
     try {
-      expect((await request(context.app).get("/test-stream")).status).toBe(401);
-      expect((await request(context.app).get("/test-stream").set("Cookie", "wtr_session=invalide")).status).toBe(401);
+      expect((await request(context.app).get("/api/events")).status).toBe(401);
+      expect((await request(context.app).get("/api/events").set("Cookie", "wtr_session=invalide")).status).toBe(401);
       expect((await request(context.app).get("/test-admin-stream").set("Cookie", context.cookie)).status).toBe(403);
       context.db.data.users[0].role = "admin";
       expect((await request(context.app).get("/test-admin-stream").set("Cookie", context.cookie)).status).toBe(204);
-      const response = await fetch(`${context.base}/test-stream`, { headers: { Cookie: context.cookie } });
+      const response = await fetch(`${context.base}/api/events`, { headers: { Cookie: context.cookie } });
       expect(response.status).toBe(200);
       const reader = response.body!.getReader();
-      expect(new TextDecoder().decode((await reader.read()).value)).toContain("data: ready");
+      expect(new TextDecoder().decode((await reader.read()).value)).toContain("event: ready");
       context.auth.logout(context.token);
       expect((await reader.read()).done).toBe(true);
     } finally { await context.close(); }
