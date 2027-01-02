@@ -20,10 +20,10 @@ Chaque membre doit pouvoir expliquer son code en soutenance, ainsi que les choix
 
 ### Socle technique (à faire en premier, les autres en dépendent)
 
-- [ ] Migrer le front en TypeScript (le sujet impose TypeScript back et front)
-- [ ] Modèles de données : users (rôle `user` ou `admin`), lots, offres, messages, actualités
-- [ ] Authentification (login, session ou JWT) et middleware de rôles `user` / `admin`
-- [ ] Authentification des connexions Socket.IO et SSE
+- [x] Migrer le front en TypeScript (le sujet impose TypeScript back et front)
+- [x] Modèles de données : users (rôle `user` ou `admin`), lots, offres, messages, actualités
+- [x] Authentification (login, session ou JWT) et middleware de rôles `user` / `admin`
+- [x] Authentification des connexions Socket.IO et SSE (middleware SSE prêt pour les futurs flux)
 - [ ] Mise en place du serveur SSE de base, réutilisable (gestion des clients connectés)
 - [ ] Fixtures : au moins 1 admin (commissaire-priseur), plusieurs users, quelques lots, actualités et messages
 - [ ] Commande ou script de chargement des fixtures
@@ -36,6 +36,8 @@ Chaque membre doit pouvoir expliquer son code en soutenance, ainsi que les choix
 - [ ] Liste des utilisateurs présents, mise à jour en direct
 - [ ] Page front du salon
 
+Le chat global authentifié et sa page existent. Le rattachement aux salons par lot, les rooms et la présence restent à réaliser.
+
 ### Livrables et déploiement
 
 - [ ] Docker : `Dockerfile` et `docker-compose.yml` (application et base) fonctionnels
@@ -43,6 +45,8 @@ Chaque membre doit pouvoir expliquer son code en soutenance, ainsi que les choix
 - [ ] Suivi de projet (2 points) : projet lançable avec `docker compose up --build -d`
 - [ ] Bonus : site déployé (1 point). Vérifier que SSE et WebSocket passent chez l'hébergeur, et mettre l'URL dans le README
 - [ ] Bonus : « en train d'écrire » (WebSocket, 0,5 point)
+
+Les fichiers Docker sont présents ; le lancement complet reste à valider. Le README décrit l'installation et l'authentification, mais doit encore inclure l'identité des membres, les fixtures, les comptes de test et l'URL déployée.
 
 ---
 
